@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+*.py[cod]
+output/
+demo_run/
+*.rar
+Day_500m.txt
+Night_500m.txt
+images/

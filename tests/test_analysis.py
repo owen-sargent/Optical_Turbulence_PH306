@@ -1,0 +1,88 @@
+"""Regression tests for power analysis and camera-image processing."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+
+from image_processing import detect_laser_spot
+from power_analysis import (
+    PowerSeries, calculate_statistics, compute_power_spectrum,
+    convert_to_watts, load_power_file, split_into_windows,
+)
+
+FloatArray = NDArray[np.float64]
+
+
+def test_dbm_conversion() -> None:
+    """Zero dBm must equal one milliwatt of linear optical power."""
+    converted = convert_to_watts(np.array([0.0, -30.0]), "dbm")
+    assert np.allclose(converted, [1e-3, 1e-6])
+
+
+def test_scintillation_index() -> None:
+    """Normalized population variance must match an analytical example."""
+    samples = np.array([1.0, 3.0], dtype=np.float64)
+    stats = calculate_statistics(samples)
+    assert stats.mean_w == pytest.approx(2.0)
+    assert stats.variance_w2 == pytest.approx(1.0)
+    assert stats.scintillation_index == pytest.approx(0.25)
+
+
+def test_fft_frequency() -> None:
+    """The strongest non-DC FFT bin must be the injected sinusoid frequency."""
+    sample_rate = 100.0
+    t = np.arange(5000, dtype=np.float64) / sample_rate
+    power = 1e-5 * (1.0 + 0.1 * np.sin(2 * np.pi * 7 * t))
+    series = PowerSeries(t, power, sample_rate, "test")
+    spectrum = compute_power_spectrum(series)
+    peak = int(np.argmax(spectrum.psd_w2_per_hz[1:]) + 1)
+    assert spectrum.frequency_hz[peak] == pytest.approx(7.0, abs=0.02)
+
+
+def test_windowing() -> None:
+    """Non-overlapping 50-second windows must contain 5,000 samples."""
+    t = np.arange(11_500, dtype=np.float64) / 100.0
+    series = PowerSeries(t, np.full(t.shape, 1e-5), 100.0, "test")
+    windows = split_into_windows(series, 50.0)
+    assert len(windows) == 2
+    assert all(item.statistics.count == 5000 for item in windows)
+    assert windows[-1].stop_s == 100.0
+
+
+def test_laser_spot_on_white_paper() -> None:
+    """Red-excess segmentation should locate a colored spot on white paper."""
+    height, width = 90, 120
+    yy, xx = np.mgrid[:height, :width]
+    center_x, center_y = 64.0, 39.0
+    spot = np.exp(-((xx - center_x)**2 + (yy - center_y)**2) / (2 * 4.0**2))
+    rgb: FloatArray = np.full((height, width, 3), 210.0)
+    rgb[:, :, 0] += 45.0 * spot
+    rgb[:, :, 1] -= 200.0 * spot
+    rgb[:, :, 2] -= 200.0 * spot
+    diagnostic = detect_laser_spot(rgb, 0, 0.0, "red-excess")
+    found = diagnostic.measurement
+    assert found.detected
+    assert found.centroid_x_px == pytest.approx(center_x, abs=0.15)
+    assert found.centroid_y_px == pytest.approx(center_y, abs=0.15)
+    assert found.sigma_x_px > 0.0
+    assert found.sigma_y_px > 0.0
+
+
+def test_missing_laser_spot() -> None:
+    """A uniformly white image should not produce a fake centroid."""
+    rgb = np.full((50, 50, 3), 210.0, dtype=np.float64)
+    result = detect_laser_spot(rgb, 0, 0.0)
+    assert not result.measurement.detected
+    assert np.isnan(result.measurement.centroid_x_px)
+
+
+def test_power_file_loader(tmp_path: Path) -> None:
+    """A two-column file should use the requested optical-power field."""
+    file_path = tmp_path / "test.txt"
+    file_path.write_text("time, power\n0.00, -20\n0.01, -21\n0.02, -19\n")
+    result = load_power_file(file_path, sample_rate_hz=100, unit="dbm")
+    assert len(result.time_s) == 3
+    assert result.time_s[-1] == pytest.approx(0.02)
+    assert result.power_w[0] == pytest.approx(1e-5)
