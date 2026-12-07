@@ -238,8 +238,8 @@ def plot_power_comparison(
     for series, group, values, color in zip(
         recordings, windows, full_si, colors
     ):
-        time = [(w.start_s + w.stop_s) / 120 for w in group]
-        ax.plot(time, values, "o-", ms=4, lw=1.2, color=color,
+        window_times = [(w.start_s + w.stop_s) / 120 for w in group]
+        ax.plot(window_times, values, "o-", ms=4, lw=1.2, color=color,
                 label=f"{series.label} ({len(group)} windows)")
     ax.axvline(common_minutes, color="0.3", ls="--",
                label="End of matched duration")
@@ -375,8 +375,8 @@ def write_power_csv(
             "in_matched_duration",
         ])
         matched_count = len(matched[0].power_w) // size
-        for series, group in zip(recordings, windows):
-            for i, w in enumerate(group):
+        for series, window_group in zip(recordings, windows):
+            for i, w in enumerate(window_group):
                 stats = w.statistics
                 writer.writerow([
                     series.label, i, w.start_s, w.stop_s, stats.count,

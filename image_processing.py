@@ -195,8 +195,16 @@ def detect_laser_spot(
     maximum = float(np.max(response))
     empty = np.zeros(response.shape, dtype=np.bool_)
     if maximum <= 1e-12:
-        measurement = BeamMeasurement(frame_index, time_s, np.nan, np.nan,
-                                       np.nan, np.nan, 0.0, False)
+        measurement = BeamMeasurement(
+            frame_index,
+            time_s,
+            np.nan,
+            np.nan,
+            np.nan,
+            np.nan,
+            0.0,
+            False
+        )
         return FrameDiagnostic(rgb, response, empty, measurement)
 
     candidates = response >= (maximum * threshold_fraction)
@@ -209,8 +217,16 @@ def detect_laser_spot(
     strengths[0] = 0.0
     best = int(np.argmax(strengths))
     if strengths[best] <= 0.0:
-        measurement = BeamMeasurement(frame_index, time_s, np.nan, np.nan,
-                                       np.nan, np.nan, 0.0, False)
+        measurement = BeamMeasurement(
+            frame_index,
+            time_s,
+            np.nan,
+            np.nan,
+            np.nan,
+            np.nan,
+            0.0,
+            False
+        )
         return FrameDiagnostic(rgb, response, empty, measurement)
     best_mask = labels == best
 
