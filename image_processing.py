@@ -131,7 +131,9 @@ def image_signal(rgb: FloatArray, channel: str = "red-excess") -> FloatArray:
             pixels[:, :, others[0]] + pixels[:, :, others[1]]
         )
     else:
-        raise ValueError(f"Unknown color mode '{channel}'. Choose from {CHANNELS}.")
+        raise ValueError(
+            f"Unknown color mode '{channel}'. Choose from {CHANNELS}."
+        )
     return np.asarray(np.maximum(response, 0.0), dtype=np.float64)
 
 
@@ -176,14 +178,16 @@ def detect_laser_spot(
     is selected. The reported brightness is in camera counts, not watts.
     """
     if not 0.0 < threshold_fraction < 1.0:
-        raise ValueError("threshold_fraction must lie strictly between 0 and 1.")
+        raise ValueError("threshold_fraction must be between 0 and 1.")
     if minimum_pixels < 1:
         raise ValueError("minimum_pixels must be at least one.")
     response = image_signal(rgb, channel)
     if background_rgb is not None:
         if background_rgb.shape != rgb.shape:
-            raise ValueError("Background frame must match the camera image dimensions.")
-        response = np.maximum(response - image_signal(background_rgb, channel), 0.0)
+            raise ValueError("Background must match camera dimensions.")
+        response = np.maximum(
+            response - image_signal(background_rgb, channel), 0.0
+        )
     else:
         floor = float(np.percentile(response, 40.0))
         response = np.maximum(response - floor, 0.0)
@@ -237,8 +241,10 @@ def image_paths(folder: Path) -> list[Path]:
     """
     if not folder.is_dir():
         raise NotADirectoryError(f"Image directory not found: {folder}")
-    return sorted(path for path in folder.iterdir()
-                  if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
+    return sorted(
+        path for path in folder.iterdir()
+        if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS
+    )
 
 
 def process_image_folder(
@@ -272,10 +278,15 @@ def process_image_folder(
         raise ValueError("Frame rate must be positive.")
     paths = image_paths(folder)
     if background_path is not None:
-        paths = [path for path in paths if path.resolve() != background_path.resolve()]
+        paths = [
+            path for path in paths
+            if path.resolve() != background_path.resolve()
+        ]
     if not paths:
         raise ValueError(f"No supported camera images were found in {folder}.")
-    background = read_image(background_path) if background_path is not None else None
+    background = (
+        read_image(background_path) if background_path is not None else None
+    )
     measurements: list[BeamMeasurement] = []
     first: FrameDiagnostic | None = None
     for index, path in enumerate(paths):
@@ -290,7 +301,9 @@ def process_image_folder(
     return measurements, first
 
 
-def _video_frames(path: Path, stride: int, max_frames: int) -> Iterator[tuple[int, float, FloatArray]]:
+def _video_frames(
+    path: Path, stride: int, max_frames: int,
+) -> Iterator[tuple[int, float, FloatArray]]:
     """Yield sampled RGB frames and their approximate timestamps from a video.
 
     Parameters
@@ -313,7 +326,7 @@ def _video_frames(path: Path, stride: int, max_frames: int) -> Iterator[tuple[in
     fps = float(capture.get(cv2.CAP_PROP_FPS))
     if not np.isfinite(fps) or fps <= 0.0:
         capture.release()
-        raise ValueError("Video frame rate unavailable; export still images instead.")
+        raise ValueError("Video FPS unavailable; export still images instead.")
     index = 0
     kept = 0
     try:
@@ -322,7 +335,9 @@ def _video_frames(path: Path, stride: int, max_frames: int) -> Iterator[tuple[in
             if not success:
                 break
             if index % stride == 0:
-                rgb = np.asarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), dtype=np.float64)
+                rgb = np.asarray(
+                    cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), dtype=np.float64
+                )
                 yield index, index / fps, rgb
                 kept += 1
                 if max_frames and kept >= max_frames:
@@ -364,7 +379,9 @@ def process_video(
     """
     if stride < 1 or max_frames < 0:
         raise ValueError("stride must be positive and max_frames nonnegative.")
-    background = read_image(background_path) if background_path is not None else None
+    background = (
+        read_image(background_path) if background_path is not None else None
+    )
     first: FrameDiagnostic | None = None
     measurements: list[BeamMeasurement] = []
     for index, time_s, rgb in _video_frames(path, stride, max_frames):

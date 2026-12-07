@@ -51,11 +51,15 @@ def run_power(
         Provenance shown on every plot.
     """
     recordings = [
-        load_power_file(day_path, sample_rate_hz, unit, power_column, "Daytime"),
-        load_power_file(night_path, sample_rate_hz, unit, power_column, "Nighttime"),
+        load_power_file(day_path, sample_rate_hz, unit, power_column,
+                        "Daytime"),
+        load_power_file(night_path, sample_rate_hz, unit, power_column,
+                        "Nighttime"),
     ]
     spectra = [compute_power_spectrum(series) for series in recordings]
-    windows = [split_into_windows(series, window_seconds) for series in recordings]
+    windows = [
+        split_into_windows(series, window_seconds) for series in recordings
+    ]
     plot_power_comparison(recordings, spectra, windows, output_folder,
                           window_seconds, source)
     write_power_csv(recordings, spectra, windows, output_folder,
@@ -147,14 +151,16 @@ def run_video(
         Provenance shown on every plot.
     """
     measurements, diagnostic = process_video(
-        video_path, channel, threshold_fraction, stride, max_frames, background_path,
+        video_path, channel, threshold_fraction, stride, max_frames,
+        background_path,
     )
     plot_beam_diagnostics(diagnostic, output_folder, source)
     plot_beam_tracking(measurements, output_folder, source)
     write_beam_csv(measurements, output_folder)
     write_beam_summary(measurements, output_folder)
     detected = sum(int(m.detected) for m in measurements)
-    print(f"Laser spot detected in {detected} of {len(measurements)} sampled video frames.")
+    print(f"Laser spot detected in {detected} of {len(measurements)} "
+          "sampled video frames.")
     print(f"Plots and CSV results saved in: {output_folder.resolve()}")
 
 
@@ -170,16 +176,21 @@ def build_parser() -> argparse.ArgumentParser:
         description="PH 306: reusable optical power and camera-image analysis."
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    power = commands.add_parser("power", help="Analyze LaiQa optical-power files")
+    power = commands.add_parser(
+        "power", help="Analyze LaiQa optical-power files"
+    )
     power.add_argument("--day", type=Path, default=Path("Day_500m.txt"))
     power.add_argument("--night", type=Path, default=Path("Night_500m.txt"))
     power.add_argument("--sample-rate", type=float, default=100.0)
-    power.add_argument("--unit", choices=("dbm", "w", "mw", "uw", "nw"), default="dbm")
+    power.add_argument("--unit", choices=("dbm", "w", "mw", "uw", "nw"),
+                       default="dbm")
     power.add_argument("--power-column", type=int, default=-1)
     power.add_argument("--window-seconds", type=float, default=50.0)
     power.add_argument("--output", type=Path, default=Path("output/power"))
 
-    images = commands.add_parser("images", help="Track a laser spot in saved images")
+    images = commands.add_parser(
+        "images", help="Track a laser spot in saved images"
+    )
     images.add_argument("--input", type=Path, default=Path("images"))
     images.add_argument("--fps", type=float, default=1.0)
     images.add_argument("--channel", choices=CHANNELS, default="red-excess")
@@ -187,7 +198,9 @@ def build_parser() -> argparse.ArgumentParser:
     images.add_argument("--background", type=Path)
     images.add_argument("--output", type=Path, default=Path("output/images"))
 
-    video = commands.add_parser("video", help="Track a laser spot in an existing video")
+    video = commands.add_parser(
+        "video", help="Track a laser spot in an existing video"
+    )
     video.add_argument("--input", required=True, type=Path)
     video.add_argument("--channel", choices=CHANNELS, default="red-excess")
     video.add_argument("--threshold", type=float, default=0.25)
@@ -196,13 +209,15 @@ def build_parser() -> argparse.ArgumentParser:
     video.add_argument("--background", type=Path)
     video.add_argument("--output", type=Path, default=Path("output/video"))
 
-    demo = commands.add_parser("demo", help="Generate synthetic test data and all reports")
+    demo = commands.add_parser(
+        "demo", help="Generate synthetic test data and all reports"
+    )
     demo.add_argument("--output", type=Path, default=Path("demo_run"))
     return parser
 
 
 def main() -> None:
-    """Parse command-line settings and execute the selected analysis pipeline."""
+    """Parse command-line settings and run the selected analysis."""
     parser = build_parser()
     args = parser.parse_args()
     try:
@@ -216,7 +231,9 @@ def main() -> None:
             run_video(args.input, args.output, args.channel, args.threshold,
                       args.stride, args.max_frames, args.background)
         elif args.command == "demo":
-            day, night, image_folder, background = generate_demo_data(args.output / "data")
+            day, night, image_folder, background = generate_demo_data(
+                args.output / "data"
+            )
             print("SYNTHETIC DEMONSTRATION ONLY: no LaiQa measurements used.")
             run_power(day, night, args.output / "power",
                       source="SYNTHETIC DEMO — NOT EXPERIMENTAL DATA")

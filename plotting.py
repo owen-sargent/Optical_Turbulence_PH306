@@ -1,4 +1,4 @@
-"""Publication-style figures and CSV exports for the optical analysis modules."""
+"""Publication-style figures and CSV exports for optical analysis."""
 
 from __future__ import annotations
 
@@ -398,7 +398,8 @@ def plot_beam_diagnostics(
     m = diagnostic.measurement
     if m.detected:
         for ax in axes:
-            ax.plot(m.centroid_x_px, m.centroid_y_px, "+", ms=15, mew=2, color="cyan")
+            ax.plot(m.centroid_x_px, m.centroid_y_px, "+", ms=15, mew=2,
+                    color="cyan")
     for ax in axes:
         ax.set(xlabel="x (pixels)", ylabel="y (pixels)")
     fig.suptitle("Laser centroid detection (cross marks measured center)")
@@ -434,10 +435,12 @@ def plot_beam_tracking(
     fig, ax = plt.subplots(figsize=(8, 6))
     cloud = ax.scatter(x, y, c=time, cmap="viridis", s=22)
     ax.plot(x, y, lw=0.6, alpha=0.4)
-    ax.scatter([x[0]], [y[0]], c="red", s=65, marker="x", label="First detection")
+    ax.scatter([x[0]], [y[0]], c="red", s=65, marker="x",
+               label="First detection")
     ax.invert_yaxis()
-    ax.set_aspect("equal", adjustable="datalim")
-    ax.set(title="Laser centroid trajectory", xlabel="x (pixels)", ylabel="y (pixels)")
+    ax.set_aspect("equal", adjustable="box")
+    ax.set(title="Laser centroid trajectory", xlabel="x (pixels)",
+           ylabel="y (pixels)")
     ax.grid(alpha=0.25)
     ax.legend()
     fig.colorbar(cloud, ax=ax, label="Elapsed time (seconds)")
@@ -447,7 +450,8 @@ def plot_beam_tracking(
     fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
     axes[0].plot(time, x, label="x centroid (pixels)")
     axes[0].plot(time, y, label="y centroid (pixels)")
-    axes[0].set(ylabel="Centroid position (pixels)", title="Laser centroid vs. time")
+    axes[0].set(ylabel="Centroid position (pixels)",
+                title="Laser centroid vs. time")
     axes[0].legend()
     axes[1].plot(time, sx, label="RMS x width")
     axes[1].plot(time, sy, label="RMS y width")
@@ -479,10 +483,13 @@ def write_beam_csv(measurements: list[BeamMeasurement], folder: Path) -> None:
         CSV output directory.
     """
     folder.mkdir(parents=True, exist_ok=True)
-    with (folder / "beam_tracking.csv").open("w", newline="", encoding="utf-8") as output:
+    with (folder / "beam_tracking.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as output:
         writer = csv.writer(output)
-        writer.writerow(["frame", "time_s", "detected", "centroid_x_px", "centroid_y_px",
-                         "sigma_x_px", "sigma_y_px", "integrated_camera_signal"])
+        writer.writerow(["frame", "time_s", "detected", "centroid_x_px",
+                         "centroid_y_px", "sigma_x_px", "sigma_y_px",
+                         "integrated_camera_signal"])
         for m in measurements:
             writer.writerow([m.frame_index, m.time_s, m.detected,
                              m.centroid_x_px, m.centroid_y_px,

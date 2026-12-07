@@ -171,13 +171,17 @@ def convert_to_watts(values: FloatArray, unit: str) -> FloatArray:
     normalized = unit.lower()
     scales = {"w": 1.0, "mw": 1e-3, "uw": 1e-6, "nw": 1e-9}
     if normalized == "dbm":
-        result = np.asarray(1e-3 * np.power(10.0, values / 10.0), dtype=np.float64)
+        result = np.asarray(
+            1e-3 * np.power(10.0, values / 10.0), dtype=np.float64
+        )
     elif normalized in scales:
         result = np.asarray(values * scales[normalized], dtype=np.float64)
     else:
-        raise ValueError(f"Unknown unit '{unit}'. Choose dbm, w, mw, uw, or nw.")
+        raise ValueError(
+            f"Unknown unit '{unit}'. Choose dbm, w, mw, uw, or nw."
+        )
     if not np.all(np.isfinite(result)) or np.any(result < 0.0):
-        raise ValueError("Converted optical power must be finite and nonnegative.")
+        raise ValueError("Converted power must be finite and nonnegative.")
     return result
 
 
@@ -251,7 +255,7 @@ def calculate_statistics(power_w: FloatArray) -> PowerStatistics:
     """
     data = np.asarray(power_w, dtype=np.float64)
     if data.size == 0 or not np.all(np.isfinite(data)) or np.any(data < 0):
-        raise ValueError("Expected nonempty, finite, nonnegative power in watts.")
+        raise ValueError("Expected finite, nonnegative, nonempty power.")
     mean = float(np.mean(data))
     if mean <= 0.0:
         raise ValueError("Cannot normalize fluctuations with zero mean power.")
@@ -294,7 +298,7 @@ def split_into_windows(
         raise ValueError("Each window needs at least two samples.")
     count = len(series.power_w) // window_size
     if count == 0:
-        raise ValueError("Recording is shorter than one complete analysis window.")
+        raise ValueError("Recording is shorter than one analysis window.")
     windows: list[PowerWindow] = []
     for index in range(count):
         first = index * window_size
@@ -370,7 +374,23 @@ def watts_to_dbm(power_w: FloatArray) -> FloatArray:
 
 @dataclass(frozen=True)
 class RobustStatistics:
-    """Robust power statistics and an outlier sensitivity calculation."""
+    """Robust power statistics and an outlier sensitivity calculation.
+
+    Attributes
+    ----------
+    minimum_w, q1_w, median_w, q3_w, maximum_w : float
+        Minimum, quartiles and maximum of the complete linear power data.
+    lower_w, upper_w : float
+        Tukey fences in watts.
+    flagged_count : int
+        Number of samples outside the fences.
+    flagged_percent : float
+        Percentage of the complete dataset flagged.
+    retained_count : int
+        Number of samples within the fences.
+    retained_scintillation : float
+        Sensitivity-only scintillation index of retained samples.
+    """
 
     minimum_w: float
     q1_w: float
