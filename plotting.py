@@ -245,7 +245,9 @@ def plot_power_comparison(
     ax.axvline(common_minutes, color="0.3", ls="--",
                label="End of matched duration")
     _si_scale(ax, np.concatenate(full_si))
-    ax.set(title=f"Scintillation over time | {window_seconds:g} s windows",
+    actual_window = (round(window_seconds * matched[0].sample_rate_hz)
+                     / matched[0].sample_rate_hz)
+    ax.set(title=f"Scintillation over time | {actual_window:g} s windows",
            xlabel="Elapsed time (minutes)")
     ax.legend()
     ax.grid(alpha=0.2)

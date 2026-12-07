@@ -1,12 +1,16 @@
 """Regression tests for power analysis and camera-image processing."""
 
 from pathlib import Path
+from typing import TypeAlias
 
 import numpy as np
 import pytest
 from numpy.typing import NDArray
 
 from image_processing import detect_laser_spot
+from numerical_studies import (
+    interpolation_convergence, piecewise_linear_si, window_sensitivity,
+)
 from power_analysis import (
     PowerSeries, calculate_statistics, compute_power_spectrum,
     convert_to_watts, load_power_file, split_into_windows,
@@ -14,7 +18,7 @@ from power_analysis import (
     robust_statistics,
 )
 
-FloatArray = NDArray[np.float64]
+FloatArray: TypeAlias = NDArray[np.float64]
 
 
 def test_dbm_conversion() -> None:
@@ -138,3 +142,51 @@ def test_timestamped_mw_loader(tmp_path: Path) -> None:
     assert np.allclose(series.raw_power_w, [0.001, 0.002, 0.003])
     assert np.allclose(series.time_s, [0, 0.02, 0.04])
     assert series.power_w[1] == pytest.approx(0.0022)
+
+
+def test_linear_interpolant_exact_si() -> None:
+    """Irregular samples of P(t)=1+t on [0,2] have exact SI=1/12."""
+    t = np.array([0., 0.1, 0.9, 1.8, 2.])
+    assert piecewise_linear_si(t, 1 + t) == pytest.approx(1 / 12)
+    assert piecewise_linear_si(t, np.ones(t.size)) == pytest.approx(0)
+    with pytest.raises(ValueError):
+        piecewise_linear_si(t[::-1], 1 + t)
+
+
+def test_interpolation_convergence() -> None:
+    """Grid error decreases for an analytic ramp at finer resolution."""
+    raw_t = np.array([0., 0.13, 0.86, 1.7, 2.])
+    raw_p = 1 + raw_t
+    t = np.arange(200, dtype=np.float64) / 100
+    series = PowerSeries(t, 1 + t, 100, "ramp", raw_t, raw_p)
+    rows = interpolation_convergence([series], (10., 50., 400.))
+    assert len(rows) == 3
+    assert all(p.duration_s == 2 for p in rows)
+    assert all(p.reference_si == pytest.approx(1 / 12) for p in rows)
+    assert rows[-1].absolute_error < rows[0].absolute_error
+    assert rows[-1].relative_error_percent < 0.2
+
+
+def test_window_sensitivity_common_duration() -> None:
+    """All three window sizes use the same 700 seconds with unequal data."""
+    t = np.arange(8000, dtype=np.float64) / 10
+    day_t = t[:7000]
+    day = PowerSeries(day_t, 1 + 0.2 * np.sin(2*np.pi*day_t), 10, "day")
+    night = PowerSeries(t, 1 + 0.1 * np.sin(2*np.pi*t), 10, "night")
+    rows = window_sensitivity([day, night])
+    assert [r.windows_per_recording for r in rows] == [28, 14, 7]
+    assert all(r.duration_s == 700 for r in rows)
+    assert all(r.mean_ratio == pytest.approx(4) for r in rows)
+    assert all(r.median_ratio == pytest.approx(4) for r in rows)
+
+
+def test_window_sensitivity_short_recording() -> None:
+    """Skip unavailable windows without breaking a valid short analysis."""
+    t = np.arange(600, dtype=np.float64) / 10
+    a = PowerSeries(t, np.ones(t.size), 10, "a")
+    b = PowerSeries(t, np.ones(t.size), 10, "b")
+    rows = window_sensitivity([a, b])
+    assert [r.requested_seconds for r in rows] == [25, 50]
+    assert all(r.duration_s == 50 for r in rows)
+    assert all(r.first_mean_si == 0 for r in rows)
+    assert all(np.isnan(r.mean_ratio) for r in rows)

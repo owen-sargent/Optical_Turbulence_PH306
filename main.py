@@ -15,6 +15,7 @@ from plotting import (
     plot_beam_diagnostics, plot_beam_tracking, plot_power_comparison,
     write_beam_csv, write_beam_summary, write_power_csv,
 )
+from study_reporting import run_studies
 from power_analysis import (
     calculate_statistics, compute_power_spectrum, load_power_file,
     split_into_windows, robust_statistics, match_recordings,
@@ -29,7 +30,7 @@ def run_power(
     unit: str = "mw",
     power_column: int = 1,
     window_seconds: float = 50.0,
-    source: str = "LaiQa input | raw mW; 50 Hz interpolation grid",
+    source: str | None = None,
     time_column: int | None = 0,
 ) -> None:
     """Analyze and compare two real or synthetic optical-power files.
@@ -39,17 +40,17 @@ def run_power(
     day_path, night_path : Path
         Two power-meter exports from the same laser link.
     output_folder : Path
-        Destination for CSV files and seven PNG figures.
+        Destination for CSV files and nine PNG figures.
     sample_rate_hz : float, optional
         Uniform sample rate or interpolation-grid rate in Hz.
     unit : str, optional
         Unit of *input data*. Check the original text file; don't guess.
     power_column : int, optional
-        Zero-based numeric column containing power. Last column by default.
+        Zero-based numeric column containing power; default is column 1.
     window_seconds : float, optional
         Non-overlapping statistical window length.
-    source : str, optional
-        Provenance shown on every plot.
+    source : str or None, optional
+        Plot provenance; default reports the actual unit and grid rate.
     time_column : int or None, optional
         Original timestamp column in seconds.
     """
@@ -59,6 +60,8 @@ def run_power(
         load_power_file(night_path, sample_rate_hz, unit, power_column,
                         "Nighttime", time_column),
     ]
+    if source is None:
+        source = f"Input: {unit}; {sample_rate_hz:g} Hz grid"
     spectra = [compute_power_spectrum(series) for series in recordings]
     windows = [
         split_into_windows(series, window_seconds) for series in recordings
@@ -86,6 +89,7 @@ def run_power(
               f"scintillation index = {result.scintillation_index:.6g}, "
               f"{len(group)} complete windows, {trailing} trailing samples, "
               f"{robust.flagged_percent:.2f}% IQR flags")
+    run_studies(recordings, output_folder, window_seconds, source)
     print(f"Plots and CSV results saved in: {output_folder.resolve()}")
 
 

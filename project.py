@@ -34,7 +34,8 @@ def main() -> None:
               f"power column={POWER_COLUMN}, timestamp column={TIME_COLUMN}.")
         run_power(day, night, output / "power", SAMPLE_RATE_HZ,
                   POWER_UNIT, POWER_COLUMN, WINDOW_SECONDS,
-                  source="LaiQa data | raw mW; 50 Hz interpolation grid",
+                  source=(f"LaiQa data | raw {POWER_UNIT}; "
+                          f"{SAMPLE_RATE_HZ:g} Hz interpolation grid"),
                   time_column=TIME_COLUMN)
     else:
         print("SYNTHETIC DEMO ONLY: experimental input files not supplied.")

@@ -37,7 +37,7 @@ Raw statistics and IQR flags         |                      |
       +------------------------------+----------------------+
                                      |
                                      v
-                             Seven figures + CSVs
+                             Nine figures + CSVs
 ```
 
 A separate fixed-seed numerical verification runs before the default
@@ -53,6 +53,8 @@ experimental or synthetic analysis. Camera tracking is a separate workflow.
 | [image_processing.py](image_processing.py) | Image/video segmentation, weighted centroid and RMS widths |
 | [plotting.py](plotting.py) | Object-oriented Matplotlib figures and CSV reports |
 | [validation.py](validation.py) | Quantitative checks with known analytical values |
+| [numerical_studies.py](numerical_studies.py) | Exact piecewise-linear reference, grid convergence and window sensitivity |
+| [study_reporting.py](study_reporting.py) | Two numerical-study figures and CSV exports |
 | [demo_data.py](demo_data.py) | Reproducible synthetic power and camera inputs |
 | [tests/test_analysis.py](tests/test_analysis.py) | Regression tests |
 | [requirements.txt](requirements.txt) | Version-bounded dependencies |
@@ -99,7 +101,7 @@ raises an error to prevent a misleading comparison.
 
 | Command or input condition | What to expect | Destination |
 | --- | --- | --- |
-| `python project.py`, both files present | Six verification checks, then real optical-power analysis with seven figures and four power CSVs | `output/validation/`, `output/power/` |
+| `python project.py`, both files present | Six verification checks, then real optical-power analysis with nine figures and six power CSVs | `output/validation/`, `output/power/` |
 | `python project.py`, neither file present | Six checks, synthetic unequal-length power data and synthetic camera frames, labeled demo figures | `output/validation/`, `output/demo/` |
 | `python project.py`, only one file present | Explicit error after verification; supply both files | Verification CSV may already exist |
 | `python main.py power` | Real-data power analysis using CLI parameters | `output/power/` by default |
@@ -274,6 +276,92 @@ The frequency checks verify the recovered peak against a known injected
 7 Hz signal. The camera checks use a synthetic spot at known coordinates.
 These checks validate the numerical routines, not an atmospheric model.
 
+
+### Independent numerical studies
+
+The default power analysis also runs two parameter studies without changing
+the original seven figures, six verification checks or default parameters.
+Both studies use original observations or the existing uniform grid as
+appropriate. The new figures and CSVs are written alongside the power outputs.
+
+#### Figure 8 — Interpolation convergence
+
+For a piecewise-linear power curve with consecutive endpoints a and b and
+time interval dt, the integral of power is dt(a+b)/2. The integral of
+the square of a linear segment is dt(a^2+ab+b^2)/3. The implementation
+integrates the mean, then applies the second formula to mean-centered
+endpoints to obtain the time-weighted variance without cancellation.
+
+The reference SI is the time-weighted variance divided by the squared
+time-weighted mean. It is exact for the chosen linear interpolant, **not**
+for the unknown atmospheric signal between measured timestamps. The
+grid-based SI is compared against that independent integration on the same
+leading physical interval. Integer-second truncation avoids comparing
+unequal time ranges. Rates 25, 50, 100, 200 and 400 Hz are evaluated, plus
+the selected primary rate if different. Higher rates refine numerical
+integration; they do not increase physical measurement bandwidth.
+
+Reference values independently calculated from the supplied raw files
+over the common 700-second interval (rounded):
+
+| Grid rate (Hz) | Day SI | Day relative error (%) | Night SI | Night relative error (%) |
+| ---: | ---: | ---: | ---: | ---: |
+| 25 | 0.06491560 | 1.0275 | 0.00430840 | 1.0115 |
+| 50 | 0.06544278 | 0.2238 | 0.00435634 | 0.09008 |
+| 100 | 0.06557468 | 0.02268 | 0.00435262 | 0.004517 |
+| 200 | 0.06558245 | 0.01085 | 0.00435255 | 0.002937 |
+| 400 | 0.06558726 | 0.003511 | 0.00435250 | 0.001756 |
+
+Exact linear-interpolant references: day 0.06558955955; night
+0.00435242122. At the chosen 50 Hz rate, both integration errors are below
+0.25% for these recordings. This supports the numerical resolution of the
+reported SI comparison but does not validate high-frequency spectral
+content or eliminate errors caused by the choice of interpolant.
+
+The program creates `08_interpolation_convergence.png` and
+`interpolation_convergence.csv`. The figure shows estimates and reference
+lines, plus relative errors. The CSV includes the interval, rate, sample
+count, reference, computed SI, absolute error and relative error percent.
+Relative error is undefined (NaN) for a zero reference; absolute error
+remains available.
+
+#### Figure 9 — Window-duration sensitivity
+
+At the original 50 Hz grid, use 25, 50 and 100-second non-overlapping
+windows. Prefer a common leading duration divisible by all usable window
+sizes. For the supplied recordings this is 700 seconds for every choice.
+For shorter or unusually sampled recordings, sizes that do not fit are
+skipped and actual matched durations are reported; if a common complete
+interval is impossible, each size uses its own matched subset.
+
+Reference results independently calculated from the supplied files
+(rounded); these are means and medians of individual window SI values,
+not SI of the combined full record:
+
+| Window (s) | Windows each | Day mean SI | Night mean SI | Day median SI | Night median SI | Mean ratio | Median ratio |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 25 | 28 | 0.059696 | 0.004096 | 0.041233 | 0.003795 | 14.58 | 10.86 |
+| 50 | 14 | 0.059989 | 0.004160 | 0.046675 | 0.004043 | 14.42 | 11.55 |
+| 100 | 7 | 0.060728 | 0.004237 | 0.055876 | 0.004244 | 14.33 | 13.17 |
+
+The daytime mean window SI remains substantially larger across all three
+choices, and the median comparison reaches the same qualitative conclusion.
+Changing window length trades temporal resolution and sample count against
+statistical stability. The corresponding Welch bin widths would be 0.04,
+0.02 and 0.01 Hz, respectively, at these segment lengths; this study does
+not recompute the spectra. It is a parameter sensitivity analysis, not
+a numerical convergence test or an estimate of statistical significance.
+
+The program creates `09_window_sensitivity.png` and
+`window_sensitivity.csv`. The figure shows paired means and medians and
+their ratios; the CSV records actual grid rate, requested and effective
+window duration, matched duration, number of windows and paired SI
+statistics. A ratio with zero denominator is undefined (NaN).
+
+Regression tests cover the analytical ramp SI of 1/12 with nonuniform
+timestamps, constant power, invalid timestamps, refinement error,
+matched-duration window ratios and short-recording handling.
+
 ## Outputs
 
 Real power results: output/power/; synthetic results: output/demo/power/.
@@ -380,6 +468,10 @@ Compares SI from all original measurements against SI after excluding IQR-flagge
 
 [Open PNG](output/power/07_outlier_sensitivity.png)
 
+The two additional numerical-study figures (8 and 9) are generated on
+rerun as described in Validation. They are not embedded here until the
+new output files have been generated and committed.
+
 ### Machine-readable outputs
 
 raw_power_summary.csv reports original sample counts, timestamp spacing,
@@ -389,6 +481,8 @@ is affected by interpolation. power_summary.csv reports full/matched grid durati
 SI, quantiles, IQR fences, flag rates and sensitivity. power_windows.csv
 reports window statistics and membership in the matched comparison.
 power_spectra.csv reports original FFT and matched Welch spectra.
+interpolation_convergence.csv and window_sensitivity.csv contain the
+additional numerical-study results described in Validation.
 
 ### Camera and synthetic outputs
 
