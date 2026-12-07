@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from typing import TypeAlias
 
 import matplotlib
 import matplotlib.pyplot as plt
@@ -24,7 +25,7 @@ from power_analysis import (
 
 matplotlib.use("Agg")
 
-FloatArray = NDArray[np.float64]
+FloatArray: TypeAlias = NDArray[np.float64]
 COLORS = ("#B45309", "#2563A6")
 plt.rcParams.update({
     "font.size": 12, "axes.titlesize": 14, "axes.labelsize": 13,

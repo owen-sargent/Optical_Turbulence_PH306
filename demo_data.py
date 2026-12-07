@@ -7,12 +7,13 @@ experimental data and should never be presented as observational evidence.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-FloatArray = NDArray[np.float64]
+FloatArray: TypeAlias = NDArray[np.float64]
 
 
 def generate_demo_data(folder: Path) -> tuple[Path, Path, Path, Path]:
