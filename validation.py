@@ -58,21 +58,21 @@ def run_validation(output: Path) -> None:
         ("Centroid y (px)", cy, beam.centroid_y_px, 0.15),
     ]
     output.mkdir(parents=True, exist_ok=True)
-    passed = True
+    all_checks_ok = True
     with (output / "verification.csv").open(
         "w", newline="", encoding="utf-8"
     ) as stream:
         writer = csv.writer(stream)
         writer.writerow(["check", "expected", "computed", "absolute_error",
-                         "tolerance", "passed"])
+                         "tolerance", "check_success"])
         for name, expected, computed, tolerance in checks:
             error = abs(computed - expected)
             ok = bool(np.isfinite(error) and error <= tolerance)
-            passed = passed and ok
+            all_checks_ok = all_checks_ok and ok
             writer.writerow([name, expected, computed, error, tolerance, ok])
             status = "PASS" if ok else "FAIL"
             print(f"{name}: expected={expected:.8g}, "
                   f"computed={computed:.8g}, error={error:.3g} "
                   f"(tolerance={tolerance:g}) [{status}]")
-    if not passed:
+    if not all_checks_ok:
         raise RuntimeError("One or more numerical verification checks failed.")
