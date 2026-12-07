@@ -285,7 +285,7 @@ def plot_power_comparison(
         f"{s.label}\n{r.flagged_percent:.2f}% flagged"
         for s, r in zip(recordings, sensitivity)
     ])
-    ax.set(title="Sensitivity of scintillation to potential outliers",
+    ax.set(title="Raw sample SI: sensitivity to potential outliers",
            ylabel="Scintillation index (dimensionless)")
     ax.grid(alpha=0.2, axis="y")
     ax.legend()

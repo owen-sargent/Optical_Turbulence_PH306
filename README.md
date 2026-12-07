@@ -23,7 +23,8 @@ python -m mypy project.py
 The default entry point needs no input or arguments. It prints quantitative
 verification and creates figures and CSVs. Place both extracted experimental
 files, Day_500m.txt and Night_500m.txt, beside project.py. Download the two
-original archives from the Zenodo record in Sources. Both supplied files have the header Time(s), Power (mW). The default uses
+original archives from the Zenodo record in Sources. Both supplied files have
+the header Time(s), Power (mW). The default uses
 mW in column 1 and timestamps in column 0. Change the constants in project.py
 for other exports. If neither file is present, the default executes a
 fixed-seed synthetic demonstration; every figure is marked synthetic and
@@ -34,7 +35,7 @@ Optional commands (the original CLI is retained):
 
 ```powershell
 python main.py power --unit mw --power-column 1 --time-column 0 --sample-rate 50
-python main.py power --unit w --power-column 1
+python main.py power --unit w --power-column 1 --time-column 0
 python main.py demo
 python main.py images --input images --channel red-excess --fps 240
 python main.py video --input laser_recording.mp4 --channel red-excess --stride 5
@@ -62,6 +63,7 @@ exports.
   The grid is not an anti-aliasing filter. Interpret the spectra descriptively,
   especially near the upper limit.
 - Convert dBm to watts: P(W) = 0.001 * 10**(P(dBm)/10).
+  For the supplied mW data use P(W) = 0.001 * P(mW).
   SI = population variance(P) / mean(P)**2. Use linear watts, never dBm.
 - All complete recordings are retained for primary statistics and full
   time-series plots. Equal-duration comparisons use the first common number

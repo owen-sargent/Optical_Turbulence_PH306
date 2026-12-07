@@ -25,12 +25,12 @@ def run_power(
     day_path: Path,
     night_path: Path,
     output_folder: Path,
-    sample_rate_hz: float = 100.0,
-    unit: str = "dbm",
-    power_column: int = -1,
+    sample_rate_hz: float = 50.0,
+    unit: str = "mw",
+    power_column: int = 1,
     window_seconds: float = 50.0,
-    source: str = "Experimental input; verify raw power units.",
-    time_column: int | None = None,
+    source: str = "LaiQa input | raw mW; 50 Hz interpolation grid",
+    time_column: int | None = 0,
 ) -> None:
     """Analyze and compare two real or synthetic optical-power files.
 
@@ -39,9 +39,9 @@ def run_power(
     day_path, night_path : Path
         Two power-meter exports from the same laser link.
     output_folder : Path
-        Destination for CSV files and five PNG figures.
+        Destination for CSV files and seven PNG figures.
     sample_rate_hz : float, optional
-        Measurement rate (100 Hz for the provided LaiQa example).
+        Uniform sample rate or interpolation-grid rate in Hz.
     unit : str, optional
         Unit of *input data*. Check the original text file; don't guess.
     power_column : int, optional
@@ -191,11 +191,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     power.add_argument("--day", type=Path, default=Path("Day_500m.txt"))
     power.add_argument("--night", type=Path, default=Path("Night_500m.txt"))
-    power.add_argument("--sample-rate", type=float, default=100.0)
+    power.add_argument("--sample-rate", type=float, default=50.0)
     power.add_argument("--unit", choices=("dbm", "w", "mw", "uw", "nw"),
-                       default="dbm")
-    power.add_argument("--power-column", type=int, default=-1)
-    power.add_argument("--time-column", type=int, default=None)
+                       default="mw")
+    power.add_argument("--power-column", type=int, default=1)
+    power.add_argument("--time-column", type=int, default=0)
     power.add_argument("--window-seconds", type=float, default=50.0)
     power.add_argument("--output", type=Path, default=Path("output/power"))
 
@@ -235,6 +235,8 @@ def main() -> None:
         if args.command == "power":
             run_power(args.day, args.night, args.output, args.sample_rate,
                       args.unit, args.power_column, args.window_seconds,
+                      source=(f"Input: {args.unit}; "
+                              f"{args.sample_rate:g} Hz grid"),
                       time_column=args.time_column)
         elif args.command == "images":
             run_images(args.input, args.output, args.channel, args.threshold,
@@ -247,7 +249,8 @@ def main() -> None:
                 args.output / "data"
             )
             print("SYNTHETIC DEMONSTRATION ONLY: no LaiQa measurements used.")
-            run_power(day, night, args.output / "power",
+            run_power(day, night, args.output / "power", 100.0,
+                      "dbm", -1, time_column=None,
                       source="SYNTHETIC DEMO — NOT EXPERIMENTAL DATA")
             run_images(image_folder, args.output / "images",
                        background_path=background,
