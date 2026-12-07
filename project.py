@@ -2,10 +2,6 @@
 
 from pathlib import Path
 
-from demo_data import generate_demo_data
-from main import run_images, run_power
-from validation import run_validation
-
 SAMPLE_RATE_HZ = 50.0  # Common interpolation grid for real timestamps.
 WINDOW_SECONDS = 50.0
 POWER_UNIT = "mw"  # Confirmed by both supplied file headers.
@@ -23,6 +19,10 @@ def main() -> None:
     Supplying just one experimental file is an error, not a silent fallback.
     All output paths are relative to the project working directory.
     """
+    from demo_data import generate_demo_data
+    from main import run_images, run_power
+    from validation import run_validation
+
     output = Path("output")
     run_validation(output / "validation")
     day = Path("Day_500m.txt")
