@@ -6,10 +6,11 @@ from demo_data import generate_demo_data
 from main import run_images, run_power
 from validation import run_validation
 
-SAMPLE_RATE_HZ = 100.0
+SAMPLE_RATE_HZ = 50.0  # Common interpolation grid for real timestamps.
 WINDOW_SECONDS = 50.0
-POWER_UNIT = "dbm"  # Confirm against the actual exported file before analysis.
-POWER_COLUMN = -1
+POWER_UNIT = "mw"  # Confirmed by both supplied file headers.
+POWER_COLUMN = 1
+TIME_COLUMN = 0
 
 
 def main() -> None:
@@ -29,17 +30,18 @@ def main() -> None:
     if day.is_file() != night.is_file():
         raise FileNotFoundError("Provide both experimental power files.")
     if day.is_file():
-        print(f"Experimental input; assumed unit={POWER_UNIT}, "
-              f"column={POWER_COLUMN}. Confirm units and column.")
+        print(f"Experimental input: unit={POWER_UNIT}, "
+              f"power column={POWER_COLUMN}, timestamp column={TIME_COLUMN}.")
         run_power(day, night, output / "power", SAMPLE_RATE_HZ,
                   POWER_UNIT, POWER_COLUMN, WINDOW_SECONDS,
-                  source=f"LaiQa input | assumed unit: {POWER_UNIT}")
+                  source="LaiQa data | raw mW; common 50 Hz interpolation grid",
+                  time_column=TIME_COLUMN)
     else:
         print("SYNTHETIC DEMO ONLY: experimental input files not supplied.")
         root = output / "demo"
         day, night, images, background = generate_demo_data(root / "data")
         source = "SYNTHETIC DEMO — NOT EXPERIMENTAL DATA"
-        run_power(day, night, root / "power", SAMPLE_RATE_HZ,
+        run_power(day, night, root / "power", 100.0,
                   "dbm", -1, WINDOW_SECONDS, source=source)
         run_images(images, root / "images", background_path=background,
                    source=source)

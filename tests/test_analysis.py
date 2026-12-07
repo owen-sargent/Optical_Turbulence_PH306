@@ -125,3 +125,16 @@ def test_welch_frequency_grid() -> None:
     assert first.frequency_hz[1] == pytest.approx(0.02)
     peak = np.argmax(first.psd_w2_per_hz[1:]) + 1
     assert first.frequency_hz[peak] == pytest.approx(7.0)
+
+
+def test_timestamped_mw_loader(tmp_path: Path) -> None:
+    """Preserve measured timestamps and interpolate onto a common grid."""
+    path = tmp_path / "power.txt"
+    path.write_text("Time(s)\tPower (mW)\n0\t1\n0.015\t2\n0.04\t3\n")
+    series = load_power_file(path, 50, "mw", 1, time_column=0)
+    assert series.raw_time_s is not None
+    assert series.raw_power_w is not None
+    assert np.allclose(series.raw_time_s, [0, 0.015, 0.04])
+    assert np.allclose(series.raw_power_w, [0.001, 0.002, 0.003])
+    assert np.allclose(series.time_s, [0, 0.02, 0.04])
+    assert series.power_w[1] == pytest.approx(0.0022)

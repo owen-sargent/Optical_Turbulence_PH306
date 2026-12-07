@@ -137,10 +137,14 @@ def plot_power_comparison(
     fig, axes = plt.subplots(len(recordings), 1, figsize=(11, 7),
                              squeeze=False, sharex=True, sharey=True)
     for ax, series, color in zip(axes[:, 0], recordings, colors):
-        time = series.time_s / 60
-        values = watts_to_dbm(series.power_w)
+        raw_time = series.raw_time_s
+        raw_power = series.raw_power_w
+        original = raw_time is not None and raw_power is not None
+        time = (raw_time if raw_time is not None else series.time_s) / 60
+        power = raw_power if raw_power is not None else series.power_w
+        values = watts_to_dbm(power)
         _trace(ax, time, values, color)
-        mask = outlier_mask(series.power_w)
+        mask = outlier_mask(power)
         flags = np.flatnonzero(mask)
         step = max(1, int(np.ceil(len(flags) / 6000)))
         shown = flags[::step]
@@ -149,14 +153,15 @@ def plot_power_comparison(
                        alpha=0.5, label="IQR flags (display sampled)")
         ax.axvline(common_minutes, color="0.3", ls="--",
                    label="End of matched duration")
-        duration = len(values) / series.sample_rate_hz / 60
+        duration = (float(time[-1]) if original
+                    else len(values) / series.sample_rate_hz / 60)
         ax.set(title=f"{series.label}: {duration:.2f} min | "
                      f"{len(values):,} samples | {len(flags):,} flags",
                ylabel="Power (dBm)")
         ax.grid(alpha=0.2)
         ax.legend(loc="best")
     axes[-1, 0].set_xlabel("Elapsed time (minutes)")
-    fig.suptitle("Received optical power | complete recordings")
+    fig.suptitle("Received optical power | original complete recordings")
     _save(fig, folder / "01_power_vs_time.png", source)
 
     fig, axes = plt.subplots(len(matched), 1, figsize=(11, 7),
@@ -266,9 +271,11 @@ def plot_power_comparison(
 
     fig, ax = plt.subplots(figsize=(10, 5.5))
     positions = np.arange(len(recordings))
-    raw = [calculate_statistics(s.power_w).scintillation_index
-           for s in recordings]
-    sensitivity = [robust_statistics(s.power_w) for s in recordings]
+    original_power = [s.raw_power_w if s.raw_power_w is not None
+                      else s.power_w for s in recordings]
+    raw = [calculate_statistics(v).scintillation_index
+           for v in original_power]
+    sensitivity = [robust_statistics(v) for v in original_power]
     filtered = [r.retained_scintillation for r in sensitivity]
     ax.bar(positions - 0.18, raw, width=0.36, color="#475569",
            label="All samples (primary)")
@@ -310,6 +317,28 @@ def write_power_csv(
     folder.mkdir(parents=True, exist_ok=True)
     matched = match_recordings(recordings, window_seconds)
     size = round(recordings[0].sample_rate_hz * window_seconds)
+    path = folder / "raw_power_summary.csv"
+    with path.open("w", newline="", encoding="utf-8") as output:
+        writer = csv.writer(output)
+        writer.writerow([
+            "recording", "original_samples", "elapsed_s", "mean_rate_hz",
+            "min_dt_s", "median_dt_s", "max_dt_s", "mean_w",
+            "sample_based_scintillation", "flagged_count",
+            "flagged_percent", "retained_scintillation_sensitivity",
+        ])
+        for s in recordings:
+            t = s.raw_time_s if s.raw_time_s is not None else s.time_s
+            v = s.raw_power_w if s.raw_power_w is not None else s.power_w
+            dt = np.diff(t)
+            elapsed = float(t[-1] - t[0])
+            stats = calculate_statistics(v)
+            r = robust_statistics(v)
+            writer.writerow([
+                s.label, len(v), elapsed, (len(v) - 1) / elapsed,
+                float(np.min(dt)), float(np.median(dt)), float(np.max(dt)),
+                stats.mean_w, stats.scintillation_index, r.flagged_count,
+                r.flagged_percent, r.retained_scintillation,
+            ])
     path = folder / "power_summary.csv"
     with path.open("w", newline="", encoding="utf-8") as output:
         writer = csv.writer(output)
@@ -321,7 +350,8 @@ def write_power_csv(
             "upper_fence_w", "flagged_count", "flagged_percent",
             "retained_count", "retained_scintillation_sensitivity",
         ])
-        for scope, group in [("full", recordings), ("matched", matched)]:
+        for scope, group in [("full_grid", recordings),
+                             ("matched_grid", matched)]:
             for s in group:
                 stats = calculate_statistics(s.power_w)
                 r = robust_statistics(s.power_w)
@@ -411,7 +441,7 @@ def plot_beam_tracking(
     measurements: list[BeamMeasurement], folder: Path,
     source: str = "Camera data",
 ) -> None:
-    """Plot centroid trajectory, RMS spot widths, and relative brightness over time.
+    """Plot centroid trajectory, RMS widths and relative brightness.
 
     Parameters
     ----------

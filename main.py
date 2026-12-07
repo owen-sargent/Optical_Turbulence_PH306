@@ -30,6 +30,7 @@ def run_power(
     power_column: int = -1,
     window_seconds: float = 50.0,
     source: str = "Experimental input; verify raw power units.",
+    time_column: int | None = None,
 ) -> None:
     """Analyze and compare two real or synthetic optical-power files.
 
@@ -49,12 +50,14 @@ def run_power(
         Non-overlapping statistical window length.
     source : str, optional
         Provenance shown on every plot.
+    time_column : int or None, optional
+        Original timestamp column in seconds.
     """
     recordings = [
         load_power_file(day_path, sample_rate_hz, unit, power_column,
-                        "Daytime"),
+                        "Daytime", time_column),
         load_power_file(night_path, sample_rate_hz, unit, power_column,
-                        "Nighttime"),
+                        "Nighttime", time_column),
     ]
     spectra = [compute_power_spectrum(series) for series in recordings]
     windows = [
@@ -69,6 +72,13 @@ def run_power(
     print(f"Matched duration: {duration:.2f} s")
     for series, group in zip(recordings, windows):
         result = calculate_statistics(series.power_w)
+        if series.raw_time_s is not None and series.raw_power_w is not None:
+            raw = calculate_statistics(series.raw_power_w)
+            elapsed = float(series.raw_time_s[-1])
+            rate = (raw.count - 1) / elapsed
+            print(f"{series.label} raw: {raw.count:,} samples, "
+                  f"{elapsed:.3f} s, {rate:.3f} samples/s, "
+                  f"sample SI={raw.scintillation_index:.6g}")
         robust = robust_statistics(series.power_w)
         trailing = result.count - sum(w.statistics.count for w in group)
         print(f"{series.label}: {result.count:,} samples, "
@@ -185,6 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
     power.add_argument("--unit", choices=("dbm", "w", "mw", "uw", "nw"),
                        default="dbm")
     power.add_argument("--power-column", type=int, default=-1)
+    power.add_argument("--time-column", type=int, default=None)
     power.add_argument("--window-seconds", type=float, default=50.0)
     power.add_argument("--output", type=Path, default=Path("output/power"))
 
@@ -223,7 +234,8 @@ def main() -> None:
     try:
         if args.command == "power":
             run_power(args.day, args.night, args.output, args.sample_rate,
-                      args.unit, args.power_column, args.window_seconds)
+                      args.unit, args.power_column, args.window_seconds,
+                      time_column=args.time_column)
         elif args.command == "images":
             run_images(args.input, args.output, args.channel, args.threshold,
                        args.fps, args.background)

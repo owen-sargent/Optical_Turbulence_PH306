@@ -23,10 +23,9 @@ python -m mypy project.py
 The default entry point needs no input or arguments. It prints quantitative
 verification and creates figures and CSVs. Place both extracted experimental
 files, Day_500m.txt and Night_500m.txt, beside project.py. Download the two
-original archives from the Zenodo record in Sources. Confirm the units and
-numeric power column from the raw data/export before use. The configurable
-default is dBm, last numeric field. Change POWER_UNIT and POWER_COLUMN in
-project.py if necessary. If neither file is present, the default executes a
+original archives from the Zenodo record in Sources. Both supplied files have the header Time(s), Power (mW). The default uses
+mW in column 1 and timestamps in column 0. Change the constants in project.py
+for other exports. If neither file is present, the default executes a
 fixed-seed synthetic demonstration; every figure is marked synthetic and
 saved separately in output/demo. If just one file is present, the program
 raises an error to prevent a misleading comparison.
@@ -34,7 +33,7 @@ raises an error to prevent a misleading comparison.
 Optional commands (the original CLI is retained):
 
 ```powershell
-python main.py power --day Day_500m.txt --night Night_500m.txt --unit dbm
+python main.py power --unit mw --power-column 1 --time-column 0 --sample-rate 50
 python main.py power --unit w --power-column 1
 python main.py demo
 python main.py images --input images --channel red-excess --fps 240
@@ -50,16 +49,23 @@ exports.
 
 - LaiQa: 1550 nm laser, 500 m path, nominal 100 Hz optical-power sampling.
   The Zenodo metadata lists a 25-minute night and 12-minute daylight session;
-  actual loaded file lengths are measured by the program, not hardcoded.
+  actual supplied files contain 64,435 daytime and 102,939 nighttime samples,
+  spanning 700.052304 and 1450.410704 seconds respectively.
 - The permissive loader accepts whitespace, comma, tab or semicolon fields,
-  selects the most common numeric row width, and ignores source timestamps.
-  Inspect raw files for missing/irregular samples, units and multiple channels.
-  The raw archive format and units have not been verified by this revision.
+  selects the most common numeric row width, and optionally uses timestamps.
+  The supplied files have strictly increasing, irregular sample times (mean
+  rates approximately 92 and 71 Hz). Real runs linearly interpolate onto a
+  common 50 Hz grid for time comparisons and FFT/Welch; original measurements
+  remain available for raw statistics and the full trace. The 25 Hz grid
+  Nyquist limit is not a guarantee of reliable spectral content to 25 Hz:
+  irregular sampling and interpolation attenuate and distort high frequencies.
+  The grid is not an anti-aliasing filter. Interpret the spectra descriptively,
+  especially near the upper limit.
 - Convert dBm to watts: P(W) = 0.001 * 10**(P(dBm)/10).
   SI = population variance(P) / mean(P)**2. Use linear watts, never dBm.
 - All complete recordings are retained for primary statistics and full
   time-series plots. Equal-duration comparisons use the first common number
-  of complete, non-overlapping 50-second windows (5000 samples at 100 Hz).
+  of complete, non-overlapping 50-second windows (2500 samples at 50 Hz; demo uses 100 Hz).
   Trailing incomplete windows are excluded only from window statistics.
   Matched elapsed times are not simultaneous observations and do not remove
   meteorological differences or possible nonstationarity.
@@ -69,9 +75,9 @@ exports.
   filtered SI is reported as NaN. Counts and rates are exported.
 - Full-record Hann-window FFT remains available in the spectral CSV.
   Matched Welch spectra average 50-second Hann periodograms with 50% overlap
-  and per-segment mean removal. Both use the same 0.02 Hz grid at 100 Hz,
-  Nyquist 50 Hz, and normalize PSD by mean power squared. Equal durations
-  give equal segment counts; window averages are not independent estimates
+  and per-segment mean removal. Matched spectra use the same 0.02 Hz frequency grid, and normalize PSD by mean power squared. Equal durations
+  give equal segment counts; real-data Nyquist is 25 Hz and the 0.02 Hz
+  frequency spacing is unchanged. Window averages are not independent estimates
   when overlapping.
 - Shared-bin histograms use full sample counts in the density denominator;
   central percentile display limits omit only plotted tails, with the
@@ -117,7 +123,10 @@ Figures are saved at 300 DPI with a consistent daytime/nighttime palette.
 | 06_scintillation_comparison.png | Full and matched window box plots |
 | 07_outlier_sensitivity.png | Primary and flagged-sample-excluded SI |
 
-power_summary.csv reports full/matched durations, samples, mean, variance,
+raw_power_summary.csv reports original sample counts, timestamp spacing,
+mean rate, raw sample-based SI and outlier sensitivity. Raw sample-based SI
+weights samples equally; grid-based SI approximates equal-time weighting but
+is affected by interpolation. power_summary.csv reports full/matched grid durations, samples, mean, variance,
 SI, quantiles, IQR fences, flag rates and sensitivity. power_windows.csv
 reports window statistics and membership in the matched comparison.
 power_spectra.csv reports original FFT and matched Welch spectra.
@@ -130,7 +139,8 @@ Optional real camera results are in output/images/ or output/video/.
 For CodeGrade, execute the default program locally and include the generated
 output figures and verification CSV with the source package. Do not submit
 synthetic plots as experimental findings. The repository does not bundle
-the raw external archives.
+the raw external archives. Include the extracted data files in a CodeGrade
+project upload if experimental analysis must run there.
 
 ## Sources
 

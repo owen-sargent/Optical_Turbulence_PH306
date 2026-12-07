@@ -31,12 +31,16 @@ class PowerSeries:
         Samples per second.
     label : str
         Human-readable recording label.
+    raw_time_s, raw_power_w : FloatArray or None
+        Original irregular timestamps and linear power, if supplied.
     """
 
     time_s: FloatArray
     power_w: FloatArray
     sample_rate_hz: float
     label: str
+    raw_time_s: FloatArray | None = None
+    raw_power_w: FloatArray | None = None
 
 
 @dataclass(frozen=True)
@@ -191,6 +195,7 @@ def load_power_file(
     unit: str = "dbm",
     power_column: int = -1,
     label: str | None = None,
+    time_column: int | None = None,
 ) -> PowerSeries:
     """Load a power-meter text file as a uniformly sampled power series.
 
@@ -207,6 +212,8 @@ def load_power_file(
         Zero-based numeric column; ``-1`` selects the last numeric column.
     label : str or None, optional
         Label used for reports and figures.
+    time_column : int or None, optional
+        Numeric timestamp column in seconds; None uses uniform times.
 
     Returns
     -------
@@ -215,9 +222,10 @@ def load_power_file(
 
     Notes
     -----
-    Time stamps in the source file are not used. The time axis is constructed
-    from the supplied sampling frequency. Reconcile dropped samples or
-    irregular time stamps before treating the data as uniformly sampled.
+    When timestamps are provided, linear interpolation creates a common
+    grid for spectral and equal-duration analyses. Original values are
+    retained for raw statistics. Interpolation can attenuate high-frequency
+    power and does not recover missing information.
     """
     if not np.isfinite(sample_rate_hz) or sample_rate_hz <= 0.0:
         raise ValueError("Sample rate must be positive.")
@@ -231,6 +239,22 @@ def load_power_file(
     power_w = convert_to_watts(raw, unit)
     if len(power_w) < 2:
         raise ValueError("At least two optical-power samples are required.")
+    if time_column is not None:
+        try:
+            raw_time = np.asarray(
+                [row[time_column] for row in rows], dtype=np.float64
+            )
+        except IndexError as exc:
+            raise ValueError("Requested time column does not exist.") from exc
+        if np.any(np.diff(raw_time) <= 0):
+            raise ValueError("Timestamps must be strictly increasing.")
+        raw_time = raw_time - raw_time[0]
+        duration = float(raw_time[-1])
+        count = int(np.floor(duration * sample_rate_hz)) + 1
+        time_s = np.arange(count, dtype=np.float64) / sample_rate_hz
+        interpolated = np.interp(time_s, raw_time, power_w)
+        return PowerSeries(time_s, interpolated, sample_rate_hz,
+                           label or path.stem, raw_time, power_w)
     time_s = np.arange(len(power_w), dtype=np.float64) / sample_rate_hz
     return PowerSeries(time_s, power_w, sample_rate_hz, label or path.stem)
 

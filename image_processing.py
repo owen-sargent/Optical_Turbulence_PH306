@@ -355,7 +355,7 @@ def process_video(
     max_frames: int = 500,
     background_path: Path | None = None,
 ) -> tuple[list[BeamMeasurement], FrameDiagnostic]:
-    """Analyze laser-spot movement in a camera video without capturing new data.
+    """Analyze laser-spot movement in a previously recorded video.
 
     Parameters
     ----------
