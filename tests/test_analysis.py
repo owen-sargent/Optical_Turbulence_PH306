@@ -10,6 +10,8 @@ from image_processing import detect_laser_spot
 from power_analysis import (
     PowerSeries, calculate_statistics, compute_power_spectrum,
     convert_to_watts, load_power_file, split_into_windows,
+    compute_welch_spectrum, match_recordings, outlier_mask,
+    robust_statistics,
 )
 
 FloatArray = NDArray[np.float64]
@@ -86,3 +88,40 @@ def test_power_file_loader(tmp_path: Path) -> None:
     assert len(result.time_s) == 3
     assert result.time_s[-1] == pytest.approx(0.02)
     assert result.power_w[0] == pytest.approx(1e-5)
+
+
+def test_matched_recordings() -> None:
+    """Use the shorter number of complete windows, irrespective of order."""
+    t = np.arange(11500, dtype=np.float64) / 100
+    day = PowerSeries(t, np.ones(t.size), 100, "day")
+    night = PowerSeries(t[:7200], np.ones(7200), 100, "night")
+    for pair in ([day, night], [night, day]):
+        matched = match_recordings(pair, 50)
+        assert all(len(s.power_w) == 5000 for s in matched)
+    assert len(day.power_w) == 11500
+    assert len(night.power_w) == 7200
+
+
+def test_iqr_sensitivity() -> None:
+    """Flag an extreme sample without modifying the raw data."""
+    power = np.array([1., 1., 1., 1., 1., 1., 20.])
+    mask = outlier_mask(power)
+    assert mask.tolist() == [False] * 6 + [True]
+    stats = robust_statistics(power)
+    assert stats.flagged_count == 1
+    assert stats.retained_scintillation == pytest.approx(0.0)
+    assert calculate_statistics(power).scintillation_index > 0
+    assert power[-1] == 20
+
+
+def test_welch_frequency_grid() -> None:
+    """Different record lengths use the same segment frequency grid."""
+    time = np.arange(15000, dtype=np.float64) / 100
+    power = 1e-5 * (1 + 0.2 * np.sin(2 * np.pi * 7 * time))
+    a = PowerSeries(time, power, 100, "a")
+    b = PowerSeries(time[:10000], power[:10000], 100, "b")
+    first, second = compute_welch_spectrum(a), compute_welch_spectrum(b)
+    assert np.array_equal(first.frequency_hz, second.frequency_hz)
+    assert first.frequency_hz[1] == pytest.approx(0.02)
+    peak = np.argmax(first.psd_w2_per_hz[1:]) + 1
+    assert first.frequency_hz[peak] == pytest.approx(7.0)

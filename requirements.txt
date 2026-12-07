@@ -1,8 +1,9 @@
-# Python 3.11+ recommended
-numpy>=1.26,<3
-scipy>=1.12,<2
-matplotlib>=3.9,<4
-Pillow>=10,<13
-opencv-python>=4.9,<5
-pytest>=8,<10
-mypy>=1.11,<2
+# Standard CPython 3.14; bounded compatible release ranges.
+numpy>=2.3.4,<3
+scipy>=1.17,<2
+matplotlib>=3.10.7,<4
+Pillow>=12.0,<14
+opencv-python-headless>=4.13,<5
+pytest>=8.4,<10
+mypy>=1.19,<2
+flake8>=7.3,<8

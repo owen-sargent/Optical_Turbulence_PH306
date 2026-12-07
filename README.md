@@ -1,215 +1,143 @@
-# PH 306 Optical Turbulence — Python Starter Project
+# PH 306 Final Project: Optical Turbulence
 
-## 1. Folder layout
+## Overview
 
-```text
-Optical_Turbulence_PH306/
-│
-├── main.py                  # Choose an analysis from the terminal
-├── power_analysis.py        # Power input, statistics, FFT, scintillation index
-├── image_processing.py      # Laser spot finder, centroids, spot sizes, video
-├── plotting.py              # Figures and CSV result files
-├── demo_data.py             # Clearly labeled SYNTHETIC data for testing
-├── requirements.txt         # Python packages
-├── mypy.ini                 # Static type-checker settings
-├── README.md                # This file
-├── tests/
-│   └── test_analysis.py
-│
-├── Day_500m.txt             # Add this after extracting the LaiQa RAR
-├── Night_500m.txt           # Add this after extracting the LaiQa RAR
-├── images/                  # Optional: future camera images
-│   ├── frame_0001.png
-│   └── frame_0002.png
-└── output/                  # Created automatically by the program
-```
+Analyze received optical power from a 500 m free-space optical link, comparing
+day and night scintillation, frequency spectra, and power distributions.
+A separate image/video pipeline measures laser-spot position, RMS spot width
+and beam wander for future PH 499 work. These are observational analysis
+methods, not a numerical propagation simulation.
 
-It is also fine to store camera images in the main project folder and use `--input .` instead of `--input images`.
+## Installation and Running
 
-## 2. Start with a working demonstration
-
-Run this *before* using experimental data:
+Use Python 3.14 (standard CPython), from the repository root:
 
 ```powershell
+python -m pip install -r requirements.txt
+python project.py
+python -m pytest -q
+python -m flake8 .
+python -m mypy project.py
+```
+
+The default entry point needs no input or arguments. It prints quantitative
+verification and creates figures and CSVs. Place both extracted experimental
+files, Day_500m.txt and Night_500m.txt, beside project.py. Download the two
+original archives from the Zenodo record in Sources. Confirm the units and
+numeric power column from the raw data/export before use. The configurable
+default is dBm, last numeric field. Change POWER_UNIT and POWER_COLUMN in
+project.py if necessary. If neither file is present, the default executes a
+fixed-seed synthetic demonstration; every figure is marked synthetic and
+saved separately in output/demo. If just one file is present, the program
+raises an error to prevent a misleading comparison.
+
+Optional commands (the original CLI is retained):
+
+```powershell
+python main.py power --day Day_500m.txt --night Night_500m.txt --unit dbm
+python main.py power --unit w --power-column 1
 python main.py demo
-```
-
-It creates **synthetic demo files**, including fake day/night measurements and colored laser spots on simulated white paper, then runs both analysis pipelines. The plots appear in `demo_run/power/` and `demo_run/images/`.
-
-**These are not real atmospheric-turbulence data.** Do not use the synthetic outputs as scientific results. Their only purpose is to show that the code works and to help you understand the plots.
-
-You can also run automated checks:
-
-```powershell
-python -m pytest -q
-```
-
-## 3. Analyze the LaiQa optical-power dataset
-
-**Source:** [LaiQa 500-meter free-space optical link dataset](https://zenodo.org/records/15776230) (DOI: 10.5281/zenodo.15776230).
-
-Download the daytime and nighttime raw measurements from Zenodo and extract the archives if necessary (7-Zip or WinRAR can open `.rar` files on Windows). Put the resulting `Day_500m.txt` and `Night_500m.txt` in **the same folder as `main.py`**. If the downloaded files have different names, supply their exact paths with `--day` and `--night`.
-
-The dataset README reports:
-
-- Laser wavelength: **1550 nm**
-- Link length: **500 m**
-- Power-monitor sampling rate: **100 Hz**
-- Separate daytime and nighttime records
-- Statistical analysis in **50-second windows** (5,000 samples each)
-
-**Check units before running.** The public paper plots results in **dBm**, but that does not by itself guarantee that the raw exported TXT values are stored in dBm. Examine the first several actual data rows to verify the file's units and column structure; adjust `--unit` and `--power-column` accordingly.
-
-If the source files contain optical power in **dBm**:
-
-```powershell
-python main.py power --unit dbm
-```
-
-If the raw source values are actually in **watts**:
-
-```powershell
-python main.py power --unit w
-```
-
-If the last numeric column is not the power column, select another **zero-based** index. For example, if the power is the second numeric column:
-
-```powershell
-python main.py power --unit dbm --power-column 1
-```
-
-To specify other paths explicitly:
-
-```powershell
-python main.py power --day "data\Day_500m.txt" --night "data\Night_500m.txt" --sample-rate 100 --window-seconds 50 --output output/power
-```
-
-The basic loader supports whitespace-, tab-, comma-, and semicolon-separated numeric records, skipping text headers and selecting the most common numeric row width. By default, it uses the **last numeric field** on each row and constructs times from the supplied sampling rate. If the archive contains timestamps, extra measurement channels, or unusual formatting, you may need to modify `load_power_file()` after inspecting the actual file. The raw TXT archives were **not available for direct parser testing when this starter was built**; the parser was validated with synthetic and small sample files.
-
-### Output files
-
-All automatically appear in `output/power/`:
-
-| File | Contents |
-|---|---|
-| `01_power_vs_time.png` | Day/night power traces in dBm |
-| `02_fft_spectra.png` | FFT-based normalized power spectral densities |
-| `03_normalized_power_histogram.png` | Distribution of power divided by mean power |
-| `04_scintillation_by_window.png` | Scintillation index of each 50-second window |
-| `05_scintillation_comparison.png` | Distribution of window scintillation indices |
-| `power_summary.csv` | Whole-file mean, variance, standard deviation, scintillation index |
-| `power_windows.csv` | Statistics for each complete 50-second window |
-| `power_spectra.csv` | Frequencies and normalized spectral density |
-
-### Physics behind the calculations
-
-The received power is converted to **linear watts before computing statistics**. The scintillation index is
-
-\[
-\sigma_I^2 = \frac{\langle P^2 \rangle - \langle P \rangle^2}{\langle P \rangle^2}
-= \frac{\operatorname{Var}(P)}{\langle P \rangle^2}.
-\]
-
-FFT analysis uses `numpy.fft.rfft` on **mean-subtracted power** with a Hann window. The spectra are divided by mean power squared so daytime/nighttime traces can be compared despite different average power. The 100 Hz sampling frequency gives a **50 Hz Nyquist frequency**; a single complete 50-second window has **0.02 Hz frequency-bin spacing**. In this starter, the FFT is calculated over **each full recording**, whereas the scintillation statistics are calculated both over full recordings and separate 50-second windows. The FFT frequency-bin spacing for a full recording therefore depends on its length.
-
-The README for the experimental dataset also reports estimates of the refractive-index structure parameter. This starter **does not** estimate that quantity. Power fluctuations may include turbulence, pointing jitter, and mechanical disturbances; FFT peaks alone do not identify their physical cause.
-
-## 4. Process laser-spot images (future Physics 499)
-
-**Important:** the LaiQa `.txt` files do not contain camera images. Image processing is a separate, future-facing pipeline that can run with **PNG, JPG, BMP, and TIFF** camera frames.
-
-Put images in `images/` (or point `--input` at another folder) with sortable names such as `frame_0001.png`, `frame_0002.png`, etc.
-
-For **a red laser spot on white paper**:
-
-```powershell
 python main.py images --input images --channel red-excess --fps 240
+python main.py video --input laser_recording.mp4 --channel red-excess --stride 5
 ```
 
-For a **green laser**:
+Add --background blank_paper.png for a reference image. Use --threshold
+to adjust segmentation. Use the original acquisition rate for images;
+video timestamps reflect playback FPS, which may differ in slow-motion
+exports.
 
-```powershell
-python main.py images --input images --channel green-excess --fps 240
-```
+## Parameters and Assumptions
 
-For a **bright white spot against a dark background**:
+- LaiQa: 1550 nm laser, 500 m path, nominal 100 Hz optical-power sampling.
+  The Zenodo metadata lists a 25-minute night and 12-minute daylight session;
+  actual loaded file lengths are measured by the program, not hardcoded.
+- The permissive loader accepts whitespace, comma, tab or semicolon fields,
+  selects the most common numeric row width, and ignores source timestamps.
+  Inspect raw files for missing/irregular samples, units and multiple channels.
+  The raw archive format and units have not been verified by this revision.
+- Convert dBm to watts: P(W) = 0.001 * 10**(P(dBm)/10).
+  SI = population variance(P) / mean(P)**2. Use linear watts, never dBm.
+- All complete recordings are retained for primary statistics and full
+  time-series plots. Equal-duration comparisons use the first common number
+  of complete, non-overlapping 50-second windows (5000 samples at 100 Hz).
+  Trailing incomplete windows are excluded only from window statistics.
+  Matched elapsed times are not simultaneous observations and do not remove
+  meteorological differences or possible nonstationarity.
+- Potential sample outliers are flagged in linear watts using 1.5 IQR Tukey
+  fences; they are not assumed erroneous or removed from primary results.
+  The filtered SI is only a sensitivity analysis. If retained mean is zero,
+  filtered SI is reported as NaN. Counts and rates are exported.
+- Full-record Hann-window FFT remains available in the spectral CSV.
+  Matched Welch spectra average 50-second Hann periodograms with 50% overlap
+  and per-segment mean removal. Both use the same 0.02 Hz grid at 100 Hz,
+  Nyquist 50 Hz, and normalize PSD by mean power squared. Equal durations
+  give equal segment counts; window averages are not independent estimates
+  when overlapping.
+- Shared-bin histograms use full sample counts in the density denominator;
+  central percentile display limits omit only plotted tails, with the
+  omitted percentage shown. The empirical CDF includes all matched samples.
+  Time plots use min/max envelopes for long records, preserving short spikes;
+  flagged markers may be display-sampled, never removed from statistics.
+- Camera color-excess segmentation subtracts a reference or a 40th percentile
+  background estimate, selects the strongest connected region, and computes
+  intensity-weighted centroid and RMS widths. RMS beam wander is
+  sqrt(var(x_centroid) + var(y_centroid)) over detected frames. Widths and
+  wander are pixels; integrated brightness is uncalibrated camera counts.
+  Thresholding truncates the spot and can bias width/brightness.
+- Optical power can fluctuate due to turbulence, alignment and mechanical
+  motion. Spectral peaks do not uniquely identify a physical cause. No
+  refractive-index structure parameter or causal inference is claimed.
+- The synthetic example has artificial fluctuations and unequal lengths;
+  it demonstrates functionality, not atmospheric measurements or a validated
+  atmospheric model.
 
-```powershell
-python main.py images --input images --channel luminance --fps 240
-```
+## Validation
 
-For a reference photo of the background without the laser:
+project.py runs validation.run_validation() and prints expected and computed
+values, absolute errors, tolerances and pass/fail. Verification includes
+constant-power SI = 0; sinusoidal power P(t)=P0(1+A sin(2 pi f t)), whose
+analytical SI = A**2/2 = 0.02 for A=0.2; a known 7 Hz FFT and Welch peak;
+and recovery of a known synthetic laser centroid (64,39) px. Results are
+saved to output/validation/verification.csv. Failed checks raise an error.
+Regression tests cover conversions, statistics, windows, FFT, Welch,
+unequal lengths, outliers, image detection and file parsing.
 
-```powershell
-python main.py images --input images --channel red-excess --background blank_paper.png --fps 240
-```
+## Outputs
 
-`--fps` should be the **original frame acquisition rate** if you want scientifically meaningful timing. The default of 1 frame/second is only a placeholder. For slow-motion exports, playback frame rate may differ from actual acquisition rate.
+Real power results: output/power/; synthetic results: output/demo/power/.
+Figures are saved at 300 DPI with a consistent daytime/nighttime palette.
 
-The image pipeline:
+| Figure | Interpretation |
+| --- | --- |
+| 01_power_vs_time.png | Full power traces with common scales, IQR flags and matched-duration boundary |
+| 02_matched_power.png | Equal-duration mean-normalized fluctuations |
+| 03_welch_spectra.png | Matched, averaged, normalized frequency spectra |
+| 04_normalized_distribution.png | Shared-bin density and complete empirical CDF |
+| 05_scintillation_by_window.png | SI evolution over complete windows |
+| 06_scintillation_comparison.png | Full and matched window box plots |
+| 07_outlier_sensitivity.png | Primary and flagged-sample-excluded SI |
 
-1. Converts each image into a laser-response map; color-excess options reduce the contribution from white paper.
-2. Subtracts a reference/background estimate.
-3. Thresholds the image and selects the connected region with the most integrated signal.
-4. Measures the laser spot's **intensity-weighted centroid** `(x, y)` and **RMS spot widths** in pixels.
-5. Produces spot-tracking plots and a CSV for later statistical analysis.
+power_summary.csv reports full/matched durations, samples, mean, variance,
+SI, quantiles, IQR fences, flag rates and sensitivity. power_windows.csv
+reports window statistics and membership in the matched comparison.
+power_spectra.csv reports original FFT and matched Welch spectra.
 
-Results appear under `output/images/`:
+Camera reports contain the spot diagnostic, centroid trajectory, position
+and width time series, relative brightness, beam_tracking.csv and
+beam_summary.csv. Default demo camera results are in output/demo/images/.
+Optional real camera results are in output/images/ or output/video/.
 
-| File | Contents |
-|---|---|
-| `01_frame_diagnostic.png` | Original image, extracted signal, detected mask |
-| `02_centroid_trajectory.png` | Beam center moving across the camera frame |
-| `03_position_and_width.png` | x/y centroid and RMS beam widths vs. time |
-| `04_relative_brightness.png` | Integrated background-corrected image brightness |
-| `beam_tracking.csv` | Numerical image measurements, one row per frame |
+For CodeGrade, execute the default program locally and include the generated
+output figures and verification CSV with the source package. Do not submit
+synthetic plots as experimental findings. The repository does not bundle
+the raw external archives.
 
-Coordinates and widths are in **pixels**, not millimeters; add a camera calibration before interpreting them as physical distances. Camera brightness is **not calibrated optical power**, and changing camera exposure can change its value.
+## Sources
 
-**Tip:** look at `01_frame_diagnostic.png` first. If the selected mask misses the spot, try another `--channel` or adjust `--threshold` (default 0.25), for example:
-
-```powershell
-python main.py images --input images --threshold 0.40
-```
-
-## 5. Analyze a saved video
-
-You can also analyze an already-recorded MP4/MOV/AVI file through OpenCV. This does **not** operate your camera or record new footage.
-
-```powershell
-python main.py video --input "laser_recording.mp4" --channel red-excess --stride 5 --max-frames 500
-```
-
-This processes every fifth video frame, up to 500 processed frames, and produces the same image figures and CSV in `output/video/`. Use `--stride 1` for every frame and `--max-frames 0` to remove the limit. Video timestamps come from the file's playback rate: carefully check time scaling for edited slow-motion exports.
-
-## 6. Type checking and testing
-
-All project functions have return type hints and docstrings. The numerical arrays use `numpy.typing.NDArray` where useful.
-
-```powershell
-python -m pytest -q
-python -m mypy --config-file mypy.ini main.py power_analysis.py image_processing.py plotting.py demo_data.py
-```
-
-If you edit a function, rerun both commands. Libraries (especially OpenCV and SciPy) can have different levels of available type information across versions; `mypy.ini` includes narrow exceptions for missing import annotations.
-
-## 7. Where to expand the code next year
-
-| File | Suggested future work |
-|---|---|
-| `power_analysis.py` | Timestamp handling, sensor calibration, uncertainty, Welch spectra, filters |
-| `image_processing.py` | ROI selection, reference calibration, image stabilization, saturation detection |
-| `plotting.py` | Publication-ready figures, cross-correlation, error bars, comparisons |
-| `main.py` | Command-line options for your actual Physics 499 camera and experiment |
-| `tests/test_analysis.py` | Validation against measured beam positions and laboratory calibration data |
-
-The modules intentionally separate **physics calculations**, **camera extraction**, and **plotting**, so you can change the input format without rewriting the full analysis.
-
-## Limitations
-
-- **Do not treat these calculations as proof that a particular fluctuation is caused by atmospheric turbulence.** Mechanical motion, pointing error, or exposure changes may also contribute.
-- Phase screens, PDE propagation, and refractive-index parameter inference are **out of scope** for this starter.
-- No experimental figure has been generated from the real LaiQa data until you supply the extracted raw files.
-- The synthetic demo produces visually plausible plots only to exercise the code, not scientifically validated atmospheric simulations.
-
-**Dataset citation:** Kourelias et al., *DS3 Intra-campus and Inter-campus FSO links characterization campaign for polarization-encoded QKD*, Zenodo (2025), DOI: [10.5281/zenodo.15776230](https://doi.org/10.5281/zenodo.15776230).
+- Kourelias et al. (2025), DS3 Intra-campus and Inter-campus FSO links
+  characterization campaign for polarization-encoded QKD, Zenodo.
+  DOI: https://doi.org/10.5281/zenodo.15776230 (CC BY 4.0).
+- SciPy Welch PSD documentation:
+  https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.welch.html
+- NumPy FFT documentation: https://numpy.org/doc/stable/reference/routines.fft.html
+- Existing project implementation and course PH 306 numerical methods.

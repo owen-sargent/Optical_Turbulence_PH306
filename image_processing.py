@@ -197,21 +197,18 @@ def detect_laser_spot(
 
     candidates = response >= (maximum * threshold_fraction)
     labels, number = label_components(candidates)
-    best_mask = empty
-    best_signal = 0.0
-    for component in range(1, number + 1):
-        component_mask = labels == component
-        if int(np.count_nonzero(component_mask)) < minimum_pixels:
-            continue
-        strength = float(np.sum(response[component_mask]))
-        if strength > best_signal:
-            best_mask = component_mask
-            best_signal = strength
-
-    if best_signal <= 0.0:
+    flat = np.asarray(labels, dtype=np.intp).ravel()
+    counts = np.bincount(flat, minlength=number + 1)
+    strengths = np.bincount(flat, weights=response.ravel(),
+                            minlength=number + 1)
+    strengths[counts < minimum_pixels] = 0.0
+    strengths[0] = 0.0
+    best = int(np.argmax(strengths))
+    if strengths[best] <= 0.0:
         measurement = BeamMeasurement(frame_index, time_s, np.nan, np.nan,
                                        np.nan, np.nan, 0.0, False)
         return FrameDiagnostic(rgb, response, empty, measurement)
+    best_mask = labels == best
 
     yy, xx = np.nonzero(best_mask)
     weights = response[best_mask]

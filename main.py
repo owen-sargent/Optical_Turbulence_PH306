@@ -13,11 +13,11 @@ from demo_data import generate_demo_data
 from image_processing import CHANNELS, process_image_folder, process_video
 from plotting import (
     plot_beam_diagnostics, plot_beam_tracking, plot_power_comparison,
-    write_beam_csv, write_power_csv,
+    write_beam_csv, write_beam_summary, write_power_csv,
 )
 from power_analysis import (
     calculate_statistics, compute_power_spectrum, load_power_file,
-    split_into_windows,
+    split_into_windows, robust_statistics, match_recordings,
 )
 
 
@@ -29,6 +29,7 @@ def run_power(
     unit: str = "dbm",
     power_column: int = -1,
     window_seconds: float = 50.0,
+    source: str = "Experimental input; verify raw power units.",
 ) -> None:
     """Analyze and compare two real or synthetic optical-power files.
 
@@ -46,6 +47,8 @@ def run_power(
         Zero-based numeric column containing power. Last column by default.
     window_seconds : float, optional
         Non-overlapping statistical window length.
+    source : str, optional
+        Provenance shown on every plot.
     """
     recordings = [
         load_power_file(day_path, sample_rate_hz, unit, power_column, "Daytime"),
@@ -53,13 +56,22 @@ def run_power(
     ]
     spectra = [compute_power_spectrum(series) for series in recordings]
     windows = [split_into_windows(series, window_seconds) for series in recordings]
-    plot_power_comparison(recordings, spectra, windows, output_folder)
-    write_power_csv(recordings, spectra, windows, output_folder)
+    plot_power_comparison(recordings, spectra, windows, output_folder,
+                          window_seconds, source)
+    write_power_csv(recordings, spectra, windows, output_folder,
+                    window_seconds)
+    matched = match_recordings(recordings, window_seconds)
+    duration = len(matched[0].power_w) / sample_rate_hz
+    print(f"Matched duration: {duration:.2f} s")
     for series, group in zip(recordings, windows):
         result = calculate_statistics(series.power_w)
+        robust = robust_statistics(series.power_w)
+        trailing = result.count - sum(w.statistics.count for w in group)
         print(f"{series.label}: {result.count:,} samples, "
+              f"{result.count / sample_rate_hz:.2f} s, "
               f"scintillation index = {result.scintillation_index:.6g}, "
-              f"{len(group)} complete windows")
+              f"{len(group)} complete windows, {trailing} trailing samples, "
+              f"{robust.flagged_percent:.2f}% IQR flags")
     print(f"Plots and CSV results saved in: {output_folder.resolve()}")
 
 
@@ -70,6 +82,7 @@ def run_images(
     threshold_fraction: float = 0.25,
     fps: float = 1.0,
     background_path: Path | None = None,
+    source: str = "Camera data (uncalibrated pixels and brightness).",
 ) -> None:
     """Analyze stored images of a laser spot on a screen.
 
@@ -87,13 +100,16 @@ def run_images(
         Frames per second of the original camera recording.
     background_path : Path or None, optional
         A matching image of the scene without the laser turned on.
+    source : str, optional
+        Provenance shown on every plot.
     """
     measurements, diagnostic = process_image_folder(
         input_folder, channel, threshold_fraction, fps, background_path,
     )
-    plot_beam_diagnostics(diagnostic, output_folder)
-    plot_beam_tracking(measurements, output_folder)
+    plot_beam_diagnostics(diagnostic, output_folder, source)
+    plot_beam_tracking(measurements, output_folder, source)
     write_beam_csv(measurements, output_folder)
+    write_beam_summary(measurements, output_folder)
     detected = sum(int(m.detected) for m in measurements)
     print(f"Laser spot detected in {detected} of {len(measurements)} images.")
     print(f"Plots and CSV results saved in: {output_folder.resolve()}")
@@ -107,6 +123,7 @@ def run_video(
     stride: int = 5,
     max_frames: int = 500,
     background_path: Path | None = None,
+    source: str = "Camera data (uncalibrated pixels and brightness).",
 ) -> None:
     """Analyze a recorded video, producing the same reports as still images.
 
@@ -126,13 +143,16 @@ def run_video(
         Maximum number of processed frames (zero for unlimited).
     background_path : Path or None, optional
         Optional reference frame without the laser.
+    source : str, optional
+        Provenance shown on every plot.
     """
     measurements, diagnostic = process_video(
         video_path, channel, threshold_fraction, stride, max_frames, background_path,
     )
-    plot_beam_diagnostics(diagnostic, output_folder)
-    plot_beam_tracking(measurements, output_folder)
+    plot_beam_diagnostics(diagnostic, output_folder, source)
+    plot_beam_tracking(measurements, output_folder, source)
     write_beam_csv(measurements, output_folder)
+    write_beam_summary(measurements, output_folder)
     detected = sum(int(m.detected) for m in measurements)
     print(f"Laser spot detected in {detected} of {len(measurements)} sampled video frames.")
     print(f"Plots and CSV results saved in: {output_folder.resolve()}")
@@ -198,8 +218,11 @@ def main() -> None:
         elif args.command == "demo":
             day, night, image_folder, background = generate_demo_data(args.output / "data")
             print("SYNTHETIC DEMONSTRATION ONLY: no LaiQa measurements used.")
-            run_power(day, night, args.output / "power")
-            run_images(image_folder, args.output / "images", background_path=background)
+            run_power(day, night, args.output / "power",
+                      source="SYNTHETIC DEMO — NOT EXPERIMENTAL DATA")
+            run_images(image_folder, args.output / "images",
+                       background_path=background,
+                       source="SYNTHETIC DEMO — NOT EXPERIMENTAL DATA")
     except (ValueError, FileNotFoundError, NotADirectoryError) as error:
         parser.exit(status=2, message=f"Analysis error: {error}\n")
 

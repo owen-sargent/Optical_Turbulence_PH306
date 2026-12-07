@@ -1,7 +1,7 @@
 """Import and analyze optical-power measurements from a free-space laser link.
 
-This module has no plotting or command-line dependencies so its calculations can
-be reused later with camera-derived intensity measurements.
+This module has no plotting or command-line dependencies. Its calculations
+can be reused with calibrated camera-derived intensity measurements.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import re
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.signal import welch
 
 FloatArray = NDArray[np.float64]
 
@@ -214,7 +215,7 @@ def load_power_file(
     from the supplied sampling frequency. Reconcile dropped samples or
     irregular time stamps before treating the data as uniformly sampled.
     """
-    if sample_rate_hz <= 0.0:
+    if not np.isfinite(sample_rate_hz) or sample_rate_hz <= 0.0:
         raise ValueError("Sample rate must be positive.")
     if not path.is_file():
         raise FileNotFoundError(f"Missing measurement file: {path}")
@@ -286,7 +287,7 @@ def split_into_windows(
     A trailing incomplete window is omitted to keep day/night summaries
     comparable. If the file is shorter than one window, an error is raised.
     """
-    if window_seconds <= 0.0:
+    if not np.isfinite(window_seconds) or window_seconds <= 0.0:
         raise ValueError("Window duration must be positive.")
     window_size = int(round(window_seconds * series.sample_rate_hz))
     if window_size < 2:
@@ -331,8 +332,8 @@ def compute_power_spectrum(series: PowerSeries) -> PowerSpectrum:
     """
     signal = series.power_w - np.mean(series.power_w)
     count = len(signal)
-    if count < 2:
-        raise ValueError("FFT requires at least two samples.")
+    if count < 3:
+        raise ValueError("Hann-window FFT requires at least three samples.")
     window = np.hanning(count)
     window_energy = float(np.sum(window**2))
     if window_energy <= 0.0:
@@ -365,3 +366,157 @@ def watts_to_dbm(power_w: FloatArray) -> FloatArray:
     """
     positive = np.maximum(np.asarray(power_w, dtype=np.float64), 1e-300)
     return np.asarray(10.0 * np.log10(positive / 1e-3), dtype=np.float64)
+
+
+@dataclass(frozen=True)
+class RobustStatistics:
+    """Robust power statistics and an outlier sensitivity calculation."""
+
+    minimum_w: float
+    q1_w: float
+    median_w: float
+    q3_w: float
+    maximum_w: float
+    lower_w: float
+    upper_w: float
+    flagged_count: int
+    flagged_percent: float
+    retained_count: int
+    retained_scintillation: float
+
+
+def outlier_mask(power_w: FloatArray) -> NDArray[np.bool_]:
+    """Flag potential outliers using 1.5 times the linear-power IQR.
+
+    Parameters
+    ----------
+    power_w : FloatArray
+        Nonnegative finite optical power in watts.
+
+    Returns
+    -------
+    NDArray[np.bool_]
+        True for samples strictly outside the Tukey fences.
+
+    Notes
+    -----
+    Flags are not evidence of measurement error. No sample is removed from
+    primary analysis. A zero IQR is allowed.
+    """
+    calculate_statistics(power_w)
+    q1, q3 = np.percentile(power_w, [25, 75])
+    spread = q3 - q1
+    return np.asarray(
+        (power_w < q1 - 1.5 * spread) | (power_w > q3 + 1.5 * spread),
+        dtype=np.bool_,
+    )
+
+
+def robust_statistics(power_w: FloatArray) -> RobustStatistics:
+    """Calculate quantiles and sensitivity to potential outliers.
+
+    Parameters
+    ----------
+    power_w : FloatArray
+        Received power in linear watts.
+
+    Returns
+    -------
+    RobustStatistics
+        Quantiles, IQR fences, flag rate and retained-sample scintillation.
+        The latter is NaN when no positive retained mean exists.
+    """
+    mask = outlier_mask(power_w)
+    q1, median, q3 = np.percentile(power_w, [25, 50, 75])
+    spread = q3 - q1
+    kept = power_w[~mask]
+    filtered = float("nan")
+    if kept.size and float(np.mean(kept)) > 0:
+        filtered = calculate_statistics(kept).scintillation_index
+    flagged = int(np.count_nonzero(mask))
+    return RobustStatistics(
+        float(np.min(power_w)), float(q1), float(median), float(q3),
+        float(np.max(power_w)), float(q1 - 1.5 * spread),
+        float(q3 + 1.5 * spread), flagged,
+        100.0 * flagged / power_w.size, int(kept.size), filtered,
+    )
+
+
+def match_recordings(
+    recordings: list[PowerSeries], window_seconds: float = 50.0,
+) -> list[PowerSeries]:
+    """Select equal-length leading complete windows from each recording.
+
+    Parameters
+    ----------
+    recordings : list[PowerSeries]
+        Uniformly sampled recordings with identical sample rates.
+    window_seconds : float, optional
+        Duration of each non-overlapping window.
+
+    Returns
+    -------
+    list[PowerSeries]
+        Equal-length views; the original recordings remain unchanged.
+    """
+    if not recordings:
+        raise ValueError("At least one recording is required.")
+    rate = recordings[0].sample_rate_hz
+    if not np.isfinite(rate) or rate <= 0:
+        raise ValueError("Sample rate must be finite and positive.")
+    if any(item.sample_rate_hz != rate for item in recordings):
+        raise ValueError("Matched recordings need identical sample rates.")
+    if not np.isfinite(window_seconds) or window_seconds <= 0:
+        raise ValueError("Window duration must be finite and positive.")
+    size = int(round(rate * window_seconds))
+    if size < 3:
+        raise ValueError("Comparison windows require at least three samples.")
+    count = min(len(item.power_w) for item in recordings) // size * size
+    if count == 0:
+        raise ValueError("Each recording must contain one complete window.")
+    return [
+        PowerSeries(item.time_s[:count], item.power_w[:count], rate,
+                    item.label)
+        for item in recordings
+    ]
+
+
+def compute_welch_spectrum(
+    series: PowerSeries, window_seconds: float = 50.0,
+) -> PowerSpectrum:
+    """Estimate one-sided PSD by averaging overlapping Hann-window FFTs.
+
+    Parameters
+    ----------
+    series : PowerSeries
+        Uniform optical-power measurements in watts.
+    window_seconds : float, optional
+        Segment duration; default 50 seconds gives 0.02 Hz at 100 Hz.
+
+    Returns
+    -------
+    PowerSpectrum
+        Frequencies and unnormalized PSD in watts squared per hertz.
+
+    Notes
+    -----
+    Uses 50 percent overlap, per-segment mean removal, density scaling and
+    an arithmetic mean of periodograms. Normalization by mean power squared
+    occurs in the reporting layer.
+    """
+    if not np.isfinite(window_seconds) or window_seconds <= 0:
+        raise ValueError("Window duration must be finite and positive.")
+    if not np.isfinite(series.sample_rate_hz) or series.sample_rate_hz <= 0:
+        raise ValueError("Sample rate must be finite and positive.")
+    size = int(round(window_seconds * series.sample_rate_hz))
+    if size < 3 or size > len(series.power_w):
+        raise ValueError("Welch segment must fit and have at least 3 samples.")
+    frequency, density = welch(
+        series.power_w, fs=series.sample_rate_hz, window="hann",
+        nperseg=size, noverlap=size // 2, detrend="constant",
+        return_onesided=True, scaling="density", average="mean",
+    )
+    return PowerSpectrum(
+        np.asarray(frequency, dtype=np.float64),
+        np.asarray(density, dtype=np.float64),
+    )

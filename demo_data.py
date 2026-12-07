@@ -40,10 +40,10 @@ def generate_demo_data(folder: Path) -> tuple[Path, Path, Path, Path]:
     image_folder.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(2026)
     sample_rate = 100.0
-    samples = 15_000
-    time = np.arange(samples, dtype=np.float64) / sample_rate
 
-    def _series(base_dbm: float, fluctuation: float) -> FloatArray:
+    def _series(
+        base_dbm: float, fluctuation: float, samples: int,
+    ) -> FloatArray:
         """Construct synthetic mean power with oscillations and random noise.
 
         Parameters
@@ -52,12 +52,15 @@ def generate_demo_data(folder: Path) -> tuple[Path, Path, Path, Path]:
             Approximate mean power level.
         fluctuation : float
             Relative fluctuation amplitude.
+        samples : int
+            Number of synthetic measurements.
 
         Returns
         -------
         FloatArray
             Synthetic optical power, stored in dBm.
         """
+        time = np.arange(samples, dtype=np.float64) / sample_rate
         mean_w = 1e-3 * 10.0 ** (base_dbm / 10.0)
         relative = (1.0 + fluctuation * (0.9 * rng.standard_normal(samples)
                                             + 0.3 * np.sin(2 * np.pi * 2.3 * time)
@@ -67,8 +70,8 @@ def generate_demo_data(folder: Path) -> tuple[Path, Path, Path, Path]:
 
     day = folder / "Day_500m.txt"
     night = folder / "Night_500m.txt"
-    np.savetxt(day, _series(-26.0, 0.17), fmt="%.10g", header="SYNTHETIC DEMO dBm")
-    np.savetxt(night, _series(-20.0, 0.05), fmt="%.10g", header="SYNTHETIC DEMO dBm")
+    np.savetxt(day, _series(-26.0, 0.17, 21_250), fmt="%.10g", header="SYNTHETIC DEMO dBm")
+    np.savetxt(night, _series(-20.0, 0.05, 15_000), fmt="%.10g", header="SYNTHETIC DEMO dBm")
 
     height, width = 190, 260
     yy, xx = np.mgrid[:height, :width]
